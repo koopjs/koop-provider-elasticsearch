@@ -10,7 +10,7 @@ class WhereParser {
 
 
     _trueFieldName(lowercaseFieldName, includePropertyExtension=false){
-        let returnFieldName = lowercaseFieldName;
+        let returnFieldName = this._trimQuotes(lowercaseFieldName); // remove quotes added to handle fields with multiple '.' in the name
 
         // convert objectid's to the _id used by elasticsearch.
         // TODO: make the objectid column configurable (allow using other columns/attributes)
@@ -34,6 +34,13 @@ class WhereParser {
             }
         }
         return returnFieldName;
+    }
+
+    _trimQuotes(str) {
+        if ((str.length > 2) && (str[0] === '\"') && (str[str.length - 1] === '\"')) {
+            return str.substring(1, str.length - 1);
+        }
+        return str;
     }
 
     _isEmpty(map) {
@@ -328,6 +335,24 @@ class WhereParser {
         let mustNotArray = [];
         whereClause = whereClause.replace(/timestamp '/gi, " '");
         whereClause = whereClause.replace('UPPER', '');
+
+        // Escape field names with multiple '.' (i.e., 'properties.one.two') to prevent
+        // sqlite where parser from failing when it treats them as a separator between
+        // table and column name.
+        const periodEscape = (str) => str.replaceAll('.', '\\.');   // not a full regex escape, but handle at least '.'
+        const regexEscape = RegExp.escape ?? periodEscape;  // RegExp.escape() not available until 2026
+        for (const curField of returnFields) {
+            if (curField.split('.').length <= 2) {  // single '.' is fine
+                continue;
+            }
+
+            // attempt to handle word boundaries, but this will fail if any field names
+            // are nested (i.e., 'one.two.three' and 'one.two.three.four' will result in
+            // '"one.two.three".four')
+            const fieldRegex = new RegExp(`\\b(${regexEscape(curField)})\\b`, 'g');
+            whereClause = whereClause.replaceAll(fieldRegex, `"${curField}"`);
+        }
+
         let ast = sqliteParser("SELECT * FROM BLAH WHERE " + whereClause);
         let whereItem = ast.statement[0].where[0];
         let esClause = this._processItem(whereItem.left, whereItem.right, whereItem.operation);
