@@ -76,7 +76,6 @@ module.exports = function (koop) {
             query = { ...query, returnCountOnly, limit, resultOffset, resultRecordCount };
         }
 
-        indexConfig.returnFields = query.returnFields || indexConfig.returnFields;
         let extent = indexConfig.extent;
         let customSymbolizer = this.getCustomSymbolizer(indexConfig);
 
@@ -256,6 +255,17 @@ module.exports = function (koop) {
         let {esId, indexConfig, query, customSymbolizer, serviceName, featureCollection} = options;
         let mapping = await this.indexInfo.getMapping(esId, indexConfig.index, indexConfig.mapping);
         featureCollection.metadata.fields = this.indexInfo.getFields(mapping, indexConfig.idField, indexConfig.returnFields, !!indexConfig.editor);
+        if (indexConfig.mapFieldNames) {
+            for (const mappedField in indexConfig.mapFieldNames) {
+                const fieldMeta = featureCollection.metadata.fields.find((curMeta) => curMeta.name === mappedField);
+                if (!fieldMeta) {
+                    continue;
+                }
+
+                fieldMeta.name = indexConfig.mapFieldNames[mappedField];
+                fieldMeta.alias = indexConfig.mapFieldNames[mappedField];
+            }
+        }
         let maxRecords = query.resultRecordCount;
         if (!maxRecords || maxRecords > indexConfig.maxResults) {
             maxRecords = indexConfig.maxResults;
@@ -546,7 +556,47 @@ module.exports = function (koop) {
         }
 
         // add sorting
-        if (indexConfig.sort) {
+        if (query.orderByFields) {  // use sort order given in query
+            const orderByFields = query.orderByFields.split(',');
+            const sort = [];
+            for (let field of orderByFields) {
+                let sortOrder = "asc";
+                if (field.includes(" DESC")) {
+                    sortOrder = "desc";
+                    field = field.split(" DESC")[0];
+                } else if (field.includes(" ASC")) {
+                    field = field.split(" ASC")[0];
+                }
+
+                // if we weren't configured with an idField, we generated one called OBJECTID
+                // from the _id value, so don't try to sort by OBJECTID
+                if (!indexConfig.idField && (field === "OBJECTID")) {
+                    continue;
+                }
+
+                if (indexConfig.mapFieldNames) {
+                    field = reverseMapFieldNames([field], indexConfig.mapFieldNames)[0];
+                }
+
+                let fieldParts = field.split('.');
+                let fieldMapping = mapping;
+                fieldParts.forEach(part => fieldMapping = fieldMapping?.[part]?.properties ? fieldMapping[part].properties : fieldMapping[part]);
+                if (!fieldMapping) {
+                    continue;   // don't sort by unmapped fields
+                } else if (fieldMapping.type === "text") {
+                    if (fieldMapping.fields?.keyword?.type === "keyword") {
+                        field = `${field}.keyword`;
+                    } else {
+                        continue;   // don't sort by text fields
+                    }
+                }
+
+                sort.push({ [field]: sortOrder });
+            }
+            if (sort.length) {
+                esQuery.body.sort = sort;
+            }
+        } else if (indexConfig.sort) {  // fallback to sort order from config
             esQuery.body.sort = indexConfig.sort;
         }
 
@@ -654,8 +704,7 @@ module.exports = function (koop) {
                     finalQuery = "1=1";
                 }
             }
-
-            var boolClause = whereParser.parseWhereClause(finalQuery, indexConfig.dateFields, indexConfig.returnFields, indexConfig.mapReturnValues, mapping);
+            var boolClause = whereParser.parseWhereClause(finalQuery, indexConfig.dateFields, indexConfig.returnFields, indexConfig.mapReturnValues, mapping, indexConfig.mapFieldNames);
             if (boolClause) {
                 if (boolClause.bool) {
                     if (indexConfig.geometryField && !indexConfig.isTable) {
@@ -711,11 +760,11 @@ module.exports = function (koop) {
             // handle outFields so that only the requested fields are returned
             if (query.outFields && query.outFields !== "*") {
                 var outFieldsArray = query.outFields.split(',');
-                esQuery._source = outFieldsArray;
+                esQuery._source = reverseMapFieldNames(outFieldsArray, indexConfig.mapFieldNames);
             } else {
                 // if outfields wasn't specified, then return all the fields per the index config
                 if (!esQuery._source) {
-                    esQuery._source = [].concat(indexConfig.returnFields);
+                    esQuery._source = reverseMapFieldNames(indexConfig.returnFields, indexConfig.mapFieldNames);
                 }
             }
 
@@ -727,6 +776,20 @@ module.exports = function (koop) {
         // logger.debug(`Outbound Network call, Elastic query to index: ${esQuery.index}: Query:`);
         // logger.debug(esQuery.body);
         return esQuery;
+    }
+
+    function reverseMapFieldNames(fields, mapFieldNames = {}) {
+        const mappings = Object.entries(mapFieldNames);
+        const ret = [];
+        for (const field of fields) {
+            const mapping = mappings.find(([mapFrom, mapTo]) => mapTo === field);
+            if (mapping) {
+                ret.push(mapping[0]);
+            } else {
+                ret.push(field);
+            }
+        }
+        return ret;
     }
 
     function buildGeoFilter(query, indexConfig) {

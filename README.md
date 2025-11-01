@@ -259,8 +259,6 @@ values mapped to object values. Example below. `__defaultmapping` is not require
 }
 ```
 
-*IN DEVELOPMENT*
-
 `mapFieldNames` can be used to specify a different return field than what is specified within returnFields
 ```` json
 {
