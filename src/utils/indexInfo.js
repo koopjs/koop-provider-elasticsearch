@@ -51,8 +51,8 @@ class IndexInfo{
         returnFields.forEach(returnField => {
             let fieldParts = returnField.split('.');
             let fieldMapping = mapping;
-            fieldParts.forEach(part => fieldMapping = fieldMapping[part].properties ? fieldMapping[part].properties : fieldMapping[part]);
-            if(fieldMapping.type){
+            fieldParts.forEach(part => fieldMapping = fieldMapping?.[part]?.properties ? fieldMapping[part].properties : fieldMapping[part]);
+            if(fieldMapping?.type){
                 let field = {...fieldTemplate};
                 field.name = field.alias = returnField;
                 switch (fieldMapping.type) {
@@ -75,6 +75,13 @@ class IndexInfo{
                         field.sqlType = "sqlTypeOther";
                         break;
                 }
+                fields.push(field);
+            } else {
+                let field = {...fieldTemplate};
+                field.name = field.alias = returnField;
+                field.type = "String";
+                field.sqlType = "sqlTypeNVarchar";
+                field.length = 256;
                 fields.push(field);
             }
         });
