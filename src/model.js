@@ -591,12 +591,25 @@ module.exports = function (koop) {
                     } else if (!Array.isArray(query.objectIds)) {
                         query.objectIds = query.objectIds.split(',').map(oid => oid.trim()).filter(x => !!x);
                     }
+
+                    // if idField is a text field, attempt to use keyword subfield for search
+                    let fieldParts = indexConfig.idField.split('.');
+                    let fieldMapping = mapping;
+                    fieldParts.forEach(part => fieldMapping = fieldMapping?.[part]?.properties ? fieldMapping[part].properties : fieldMapping[part]);
+                    let idFieldName = indexConfig.idField;
+                    if ((fieldMapping?.type === "text") && (fieldMapping.fields?.keyword?.type === "keyword")) {
+                        idFieldName = `${indexConfig.idField}.keyword`;
+                    }
+
                     // terms query
                     let idTerms = {terms: {}};
-                    idTerms.terms[indexConfig.idField] = query.objectIds;
+                    idTerms.terms[idFieldName] = query.objectIds;
                     esQuery.body.query.bool.must.push(idTerms);
                 } else {
                     // actual document ids
+                    if (!Array.isArray(query.objectIds)) {
+                        query.objectIds = query.objectIds.split(',').map(oid => oid.trim()).filter(x => !!x);
+                    }
                     let idsQuery = {
                         ids: {values: query.objectIds}
                     };
@@ -667,10 +680,22 @@ module.exports = function (koop) {
                             ];
                         }
                     }
+                    const boolMustMerge = esQuery.body.query.bool.must;
                     esQuery.body.query = boolClause;
+                    if (boolMustMerge) {    // merge existing bool.must if it was populated
+                        if (esQuery.body.query.bool.must) {
+                            if (!Array.isArray(esQuery.body.query.bool.must)) {
+                                esQuery.body.query.bool.must = [esQuery.body.query.bool.must];
+                            }
+                            esQuery.body.query.bool.must.push(...boolMustMerge);
+                        } else {
+                            esQuery.body.query.bool.must = boolMustMerge;
+                        }
+                    }
                 } else {
                     esQuery.body.query.bool.must.push(boolClause);
                 }
+                esQuery.body.query.bool.must = esQuery.body.query.bool.must.filter(curMust => !!curMust);
             }
 
         }
