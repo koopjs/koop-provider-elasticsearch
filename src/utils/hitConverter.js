@@ -197,7 +197,17 @@ class HitConverter{
             let hitFields = Object.keys(hit._source);
             for(let i=0; i<hitFields.length; i++){
                 if(hitFields[i].split('.')[0] !== indexConfig.geometryField && hitFields[i] !== indexConfig.geometryField){
-                    feature.properties[hitFields[i]] = hit._source[hitFields[i]];
+                    if (indexConfig.returnFields.includes(hitFields[i])) {
+                        feature.properties[hitFields[i]] = hit._source[hitFields[i]];
+                    } else if (Array.isArray(hit._source[hitFields[i]]) && hit._source[hitFields[i]].length && (typeof hit._source[hitFields[i]][0] === 'object')) {
+                        const flattenedElement = flatten(hit._source[hitFields[i]][0], {safe: true});
+                        for (const curElem of Object.keys(flattenedElement)) {
+                            const curElemField = `${hitFields[i]}.${curElem}`;
+                            if (indexConfig.returnFields.includes(curElemField)) {
+                                feature.properties[curElemField] = flattenedElement[curElem];
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -209,39 +219,39 @@ class HitConverter{
                 if(flatMapping[`${flatField}.type`] === "date"){
                     if(mapping[`${flatField}.format`] !== undefined){
                         try{
-                            if(null !==feature.properties[field]) {
+                            if(feature.properties[field]) {
                                 if (flatMapping[`${flatField}.format`]=="epoch_millis||yyyyMMDD HH:mm" ||
                                     flatMapping[`${flatField}.format`]=="yyyyMMDD HH:mm" || flatMapping[`${flatField}.format`]=="yyyyMMdd HH:mm") {
                                     //moment doesn't recognize this format, change it to standard
-                                    if (hit._source[field].includes(":")) {
+                                    if (feature.properties[field].includes(":")) {
                                         //mapping.properties[field].format="YYYYMMDD HH:mm";
-                                        feature.properties[field] = moment(hit._source[field], "YYYYMMDD HH:mm").toDate().toISOString();
+                                        feature.properties[field] = moment(feature.properties[field], "YYYYMMDD HH:mm").toDate().toISOString();
                                     } else {
                                         //use unix time
-                                        feature.properties[field] = moment(hit._source[field]).toDate().toISOString();
+                                        feature.properties[field] = moment(feature.properties[field]).toDate().toISOString();
                                     }
                                 } else {
-                                    feature.properties[field] = moment(hit._source[field], flatMapping[field].format).toDate().toISOString();
+                                    feature.properties[field] = moment(feature.properties[field], flatMapping[field].format).toDate().toISOString();
                                 }
                             }
                         } catch (error){
-                            logger.info("couldn't parse date: " + hit._source[field] + " with format: " + flatMapping[field].format + ", will attempt auto parse");
+                            logger.info("couldn't parse date: " + feature.properties[field] + " with format: " + flatMapping[field].format + ", will attempt auto parse");
                             try {
-                                if(null !== feature.properties[field]) {
-                                    feature.properties[field] = moment(hit._source[field]).toDate().toISOString();
+                                if(feature.properties[field]) {
+                                    feature.properties[field] = moment(feature.properties[field]).toDate().toISOString();
                                 }
                             } catch (error){
-                                logger.info("couldn't auto parse date: " + hit._source[field]);
+                                logger.info("couldn't auto parse date: " + feature.properties[field]);
 
                             }
                         }
                     } else {
                         try {
-                            if(null !== feature.properties[field]) {
-                                feature.properties[field] = moment(hit._source[field]).toDate().toISOString();
+                            if(feature.properties[field]) {
+                                feature.properties[field] = moment(feature.properties[field]).toDate().toISOString();
                             }
                         } catch (error){
-                            logger.info("couldn't auto parse date: " + hit._source[field]);
+                            logger.info("couldn't auto parse date: " + feature.properties[field]);
 
                         }
                     }
