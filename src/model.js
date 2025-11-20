@@ -355,9 +355,7 @@ module.exports = function (koop) {
             // was exceeded, and filtersApplied.limit tells featureserver plugin that we are limiting the features
             // so that it will take into account the limitExceeded flag we set in metadata.
             featureCollection.metadata.limitExceeded = true;
-            featureCollection.filtersApplied = {
-                limit: true
-            };
+            featureCollection.filtersApplied.limit = true;
         }
 
         // This does not appear to fix the "requested provider has no "idField" assignment. This can cause errors in ArcGIS clients" error.
