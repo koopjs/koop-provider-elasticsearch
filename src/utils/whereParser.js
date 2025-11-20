@@ -33,6 +33,11 @@ class WhereParser {
                 break;
             }
         }
+
+        if (this.reverseMapFieldNames[returnFieldName]) {
+            returnFieldName = this.reverseMapFieldNames[returnFieldName];
+        }
+
         return returnFieldName;
     }
 
@@ -91,6 +96,17 @@ class WhereParser {
                     this.reverseMappedReturnValues[key][mapReturnValues[key][mappingKey]] = mappingKey;
                 }
             }
+        }
+    }
+
+    _setReverseFieldNameMapping(mapFieldNames) {
+        this.reverseMapFieldNames = {};
+        if (!mapFieldNames) {
+            return;
+        }
+
+        for (const fieldName in mapFieldNames) {
+            this.reverseMapFieldNames[mapFieldNames[fieldName]] = fieldName;
         }
     }
 
@@ -315,13 +331,14 @@ class WhereParser {
         }
     }
 
-    parseWhereClause(whereClause, dateFields, returnFields, mapReturnValues, mapping){
+    parseWhereClause(whereClause, dateFields, returnFields, mapReturnValues, mapping, mapFieldNames){
         this.dateFields = dateFields;
         this.returnFields = returnFields;
         this.mapping = mapping;
 
         // Prepare the reversed mapping of mapped values (for aliased return values)
         this._setReverseMappingValues(mapReturnValues);
+        this._setReverseFieldNameMapping(mapFieldNames);
 
         let shouldArray = [];
         let mustArray = [];

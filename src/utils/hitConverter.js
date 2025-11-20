@@ -255,11 +255,17 @@ class HitConverter{
             }
         }
 
-        // turn any array values into delimited values
+        // turn any array values into delimited values and map field names
         const propNames = Object.keys(feature.properties);
+        const mapFieldNames = indexConfig.mapFieldNames ?? {};
         for(let i=0; i<propNames.length; i++){
             if(Array.isArray(feature.properties[propNames[i]])){
                 feature.properties[propNames[i]] = feature.properties[propNames[i]].join(', ');
+            }
+
+            if (mapFieldNames.hasOwnProperty(propNames[i])) {
+                feature.properties[mapFieldNames[propNames[i]]] = feature.properties[propNames[i]];
+                delete feature.properties[propNames[i]];
             }
         }
 
